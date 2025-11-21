@@ -1,0 +1,169 @@
+{
+  "name": "ifood_agente_reembolso_poc",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const item = items[0].json;\n\n// 1. Acesso aos dados de entrada (Webhook e HTTP Request)\nconst perguntaOriginal = item.pergunta;\n// Nota: Ajuste '.text' para '.output' ou '.result' se o Flowise retornar o texto em outro campo\nconst contextoRAG = item.text; \n\n// 2. Simulação da API Interna e Lógica Crítica\n// Estes seriam os dados buscados da API de Pedidos/Logs\nconst statusCancelamento = \"CLIENTE_DESISTENCIA\";\nconst statusPedido = \"SAIU_PARA_ENTREGA\";\n\nlet elegivel;\nlet justificativaLogica;\n\n// REGRA 1: NÃO ELEGÍVEL (Política 4.1)\nif (statusCancelamento === \"CLIENTE_DESISTENCIA\" && statusPedido === \"SAIU_PARA_ENTREGA\") {\n    elegivel = false;\n    justificativaLogica = \"NÃO ELEGÍVEL. Desistência do cliente após o despacho do pedido (Política 4.1).\";\n} \n// REGRA 2: ELEGÍVEL (Política 3.2 - Erro do iFood/Parceiro)\nelse if (['FALHA_RESTAURANTE', 'ERRO_APP', 'EXTRAVIO_ENTREGADOR'].includes(statusCancelamento)) {\n    elegivel = true;\n    justificativaLogica = \"ELEGÍVEL. Falha operacional comprovada do iFood ou restaurante (Política 3.2).\";\n}\n// REGRA 3: FALLBACK SEGURO (Baixa Confiança)\nelse {\n    elegivel = \"INCONCLUSIVO\";\n    justificativaLogica = \"INCONCLUSIVO. Necessário avaliação manual ou mais dados (Handoff seguro).\";\n}\n\n// 3. Retorna TUDO para o LLM Generator\nreturn [{\n    json: {\n        pergunta: perguntaOriginal,\n        pedido_id: item.pedido_id,\n        elegivel: elegivel,\n        justificativa_logica: justificativaLogica,\n        contexto_rag: contextoRAG\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "10994b48-1275-4ba3-9e51-572555a3c809",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "Você é um Agente de Suporte Interno do iFood. Sua função é responder ao colaborador (Foodlover) de forma concisa, profissional e precisa. Você DEVE usar estritamente as informações fornecidas nas validações e nunca inventar regras.",
+              "role": "model"
+            },
+            {
+              "content": "=PERGUNTA ORIGINAL DO FOODLOVER: {{ $json.pergunta }}\n\n1. VALIDAÇÃO CRÍTICA (CÓDIGO): O pedido é **{{ $json.elegivel }}**. Motivo: {{ $json.justificativa_logica }}\n\n2. CONTEXTO DA POLÍTICA (RAG): {{ $json.contexto_rag }}\n\nSua Resposta Final (em português) deve ser uma JUSTIFICATIVA CLARA para o Foodlover, explicando se o reembolso é ou não elegível com base nos pontos 1 e 2."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        624,
+        0
+      ],
+      "id": "368fd376-df64-4a8d-bd1c-c6e00ff3bcb0",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "u139rc9YJLNFVLYd",
+          "name": "Gemini-iFood-POC"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "7ce42356-6cc3-42a8-9685-f5c9f866b142",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -32,
+        0
+      ],
+      "id": "8da8a528-02a2-480d-8a74-7e76960e9e0e",
+      "name": "Webhook",
+      "webhookId": "7ce42356-6cc3-42a8-9685-f5c9f866b142"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://cloud.flowiseai.com/api/v1/prediction/928ec072-af2b-4b4a-8b3c-ef29ea8873ec",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        0
+      ],
+      "id": "05ea5a9e-972c-434b-a3f7-b07ab42480db",
+      "name": "HTTP Request",
+      "credentials": {
+        "actionNetworkApi": {
+          "id": "J70FOIPzE8R38KmS",
+          "name": "Action Network account"
+        },
+        "httpBearerAuth": {
+          "id": "KiHztSHRWRqMB11k",
+          "name": "Bearer Auth account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "pedido_id": "921840",
+          "pergunta": "O cliente A solicitou o cancelamento e reembolso, mas o pedido já tinha saído para entrega e o entregador estava a 5 minutos do destino. Ele tem direito a reembolso total?",
+          "cliente_id": "12345",
+          "origem_solicitacao": "chat_interno"
+        }
+      }
+    ],
+    "HTTP Request": [
+      {
+        "json": {
+          "name": "First item",
+          "code": 1
+        }
+      },
+      {
+        "json": {
+          "name": "Second item",
+          "code": 2
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ae35f231-b499-440a-b341-0ab5f041f3bf",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fa510d53666ead092b482a8e98fbbeb4c3735473cc31bdb9e357f31f2b980c4c"
+  },
+  "id": "732t3fJeMCeQ0k0F",
+  "tags": []
+}
